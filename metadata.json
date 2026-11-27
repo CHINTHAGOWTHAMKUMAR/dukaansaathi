@@ -1,0 +1,6 @@
+{
+  "name": "DukaanSaathi",
+  "description": "Multilingual AI retail assistant for Indian shopkeepers supporting Telugu, Hindi, and English voice workflows, billing, inventory, Udhar ledger, expenses, and reports.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
