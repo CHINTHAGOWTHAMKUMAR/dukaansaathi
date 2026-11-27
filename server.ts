@@ -2,7 +2,6 @@ import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import { z } from 'zod';
 import {
   adjustProductStock,
@@ -43,6 +42,7 @@ import type { LanguageCode, ProposedTransaction } from './src/types.ts';
 initDatabase();
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '15mb' }));
 
 interface AuthenticatedRequest extends Request {
@@ -509,16 +509,23 @@ app.post('/api/ai/insights', requireAuth, async (req: AuthenticatedRequest, res)
   }
 });
 
-async function startServer(): Promise<void> {
-  const isProd = process.env.NODE_ENV === 'production';
-  const distDir = path.resolve(process.cwd(), 'dist');
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ error: 'API route not found.' });
+});
 
-  if (isProd && fs.existsSync(distDir)) {
+async function startServer(): Promise<void> {
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const distIndex = path.join(distDir, 'index.html');
+  const isDevFlag = process.argv.includes('--dev');
+  const useStaticDist = !isDevFlag && fs.existsSync(distIndex);
+
+  if (useStaticDist) {
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+      res.sendFile(distIndex);
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -528,7 +535,7 @@ async function startServer(): Promise<void> {
 
   const port = Number(process.env.PORT) || 3000;
   app.listen(port, '0.0.0.0', () => {
-    console.log(`DukaanSaathi server listening on http://0.0.0.0:${port}`);
+    console.log(`DukaanSaathi server listening on http://0.0.0.0:${port} (${useStaticDist ? 'production' : 'development'})`);
   });
 }
 

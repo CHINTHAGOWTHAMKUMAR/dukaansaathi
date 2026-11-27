@@ -333,10 +333,15 @@ export const VoiceAssistantPanel: React.FC<VoiceAssistantPanelProps> = ({
     }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm')
-        ? 'audio/webm'
-        : 'audio/mp4';
-      const recorder = new MediaRecorder(stream, { mimeType });
+      const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/aac'];
+      const supportedMime =
+        typeof MediaRecorder.isTypeSupported === 'function'
+          ? candidates.find((c) => MediaRecorder.isTypeSupported(c))
+          : undefined;
+      const recorder = supportedMime
+        ? new MediaRecorder(stream, { mimeType: supportedMime })
+        : new MediaRecorder(stream);
+      const activeMime = recorder.mimeType || supportedMime || 'audio/webm';
       audioChunksRef.current = [];
 
       recorder.ondataavailable = (e) => {
@@ -346,7 +351,7 @@ export const VoiceAssistantPanel: React.FC<VoiceAssistantPanelProps> = ({
       recorder.onstop = async () => {
         stream.getTracks().forEach((track) => track.stop());
         setIsRecordingAudio(false);
-        const blob = new Blob(audioChunksRef.current, { type: mimeType });
+        const blob = new Blob(audioChunksRef.current, { type: activeMime });
         if (blob.size < 500) {
           setErrorMsg('Recording was too short or silent. Please hold and speak clearly.');
           return;
@@ -361,7 +366,7 @@ export const VoiceAssistantPanel: React.FC<VoiceAssistantPanelProps> = ({
           });
           const { transcript, understanding } = await api.transcribeAndUnderstand({
             audioBase64: base64,
-            mimeType,
+            mimeType: activeMime,
             language,
             pendingTransaction: pendingTx,
           });
